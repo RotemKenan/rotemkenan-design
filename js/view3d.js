@@ -167,7 +167,7 @@ export function rebuild() {
     const dx = (s.x2 - s.x1) * M, dz = -(s.y2 - s.y1) * M, len = Math.hypot(dx, dz);
     if (len < 0.05 || /dim/i.test(s.layer)) continue; // dimension lines belong to the 2D plan only
     const isCol = /col/i.test(s.layer), isWin = /win|glass/i.test(s.layer);
-    if (isCol && look) continue; // the look builds real columns
+    if (isCol) continue; // columns are built below as solid blocks of their true size (or by the hall look)
     // Doors, furniture, labels and the client's old layout are only marked on the floor; fixed units are low counters.
     const flat = /door|furn|table|station|chair|label|note|text|dim|client|hatch|detail|balcony/i.test(s.layer);
     const fixed = !flat && /fix|counter|cabinet|bar|rail/i.test(s.layer); // counters, bars and balcony railings are low
@@ -180,13 +180,17 @@ export function rebuild() {
 
   if (look) root.add(look.group);
   // curtains from the curtain plan: pleated panels along each drawn line, from the floor to their height
-  // columns on the plan (4 lines each) as rectangles, and the solid lines, for placing curtains
   const solidSegs = visibleSegments(state.venue).filter((q) => !/dim|note|text|label|door/i.test(q.layer)), cols = [];
   for (const q of solidSegs.filter((q) => /col/i.test(q.layer))) {
     const mx = (q.x1 + q.x2) / 2, my = (q.y1 + q.y2) / 2;
     let r = cols.find((o) => Math.abs(o.cx - mx) < 80 && Math.abs(o.cy - my) < 80);
     if (!r) cols.push((r = { x0: Infinity, x1: -Infinity, y0: Infinity, y1: -Infinity, cx: mx, cy: my }));
     r.x0 = Math.min(r.x0, q.x1, q.x2); r.x1 = Math.max(r.x1, q.x1, q.x2); r.y0 = Math.min(r.y0, q.y1, q.y2); r.y1 = Math.max(r.y1, q.y1, q.y2);
+  }
+  // plain columns: one solid block per column, exactly its drawn size (a curtain 12 cm outside it then shows all round)
+  if (!look) for (const r of cols) {
+    const cw = (r.x1 - r.x0) * M, cd = (r.y1 - r.y0) * M; if (cw < 0.05 || cd < 0.05) continue;
+    root.add(mesh(new THREE.BoxGeometry(cw, wallH, cd), mat('#e8e2da'), ((r.x0 + r.x1) / 2) * M, wallH / 2, -((r.y0 + r.y1) / 2) * M));
   }
   for (const c of state.curtains || []) {
     const h = (c.height || 300) * M, col = c.color || '#f4efe6';
