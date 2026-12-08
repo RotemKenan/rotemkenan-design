@@ -713,7 +713,7 @@ function finishCurtain() {
   const pts = curtainTool?.pts || [];
   if (pts.length >= 2) {
     const n = (state.curtains || []).length + 1;
-    const c = { id: newId('c'), name: `${document.documentElement.lang === 'he' ? 'וילון' : 'Curtain'} ${n}`, pts, height: Math.min(state.venue?.wallHeight || 320, 600) - 10, fabric: 'sheer', color: '#f4efe6', fullness: 2 };
+    const c = { id: newId('c'), name: `${document.documentElement.lang === 'he' ? 'וילון' : 'Curtain'} ${n}`, pts, height: Math.min(state.venue?.wallHeight || 320, 600) - 10, fabric: 'velvet', color: '#5a1f2a', fullness: 2 }; // burgundy velvet unless changed
     (state.curtains ||= []).push(c); selectedCurtain = c.id;
     curtainTool = { pts: [], hover: null };
     emit('curtains'); emit('curtain-select');
