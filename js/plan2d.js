@@ -789,15 +789,20 @@ function curtainPath(pts, amp) {
   ctx.beginPath();
   for (let i = 1; i < pts.length; i++) {
     const A = toScreen(pts[i - 1].x, pts[i - 1].y), B = toScreen(pts[i].x, pts[i].y), L = Math.hypot(B.x - A.x, B.y - A.y), ux = (B.x - A.x) / (L || 1), uy = (B.y - A.y) / (L || 1);
-    for (let d = 0; d <= L; d += 2) { const o = Math.sin(d / 5) * amp, x = A.x + ux * d - uy * o, y = A.y + uy * d + ux * o; if (i === 1 && d === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y); }
+    // amp in cm; pleats every 16 cm like the 3D curtain, so the drawing scales with the zoom
+    const step = Math.max(1, 2 * view.scale), wave = (2 * Math.PI) / (16 * view.scale);
+    for (let d = 0; d <= L; d += step) { const o = Math.sin(d * wave) * amp * view.scale, x = A.x + ux * d - uy * o, y = A.y + uy * d + ux * o; if (i === 1 && d === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y); }
   }
 }
 function drawCurtains(clean) {
   for (const c of state.curtains || []) {
     const sel = c.id === selectedCurtain && !clean;
     ctx.save(); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-    curtainPath(c.pts, 0); ctx.strokeStyle = sel ? '#b07a3e' : '#5a1f2a'; ctx.lineWidth = sel ? 9 : 7; ctx.stroke();
-    curtainPath(c.pts, 2.2); ctx.strokeStyle = c.color || '#f4efe6'; ctx.lineWidth = 3.5; ctx.stroke();
+    // true size: a 15 cm deep band (track + folds), in the curtain's colour with a thin outline; it grows and shrinks with the zoom
+    const band = Math.max(1.5, 15 * view.scale);
+    curtainPath(c.pts, 0); ctx.strokeStyle = sel ? '#b07a3e' : '#5a1f2a'; ctx.lineWidth = band + (sel ? 3 : 1.2); ctx.stroke();
+    curtainPath(c.pts, 0); ctx.strokeStyle = c.color || '#f4efe6'; ctx.lineWidth = band; ctx.stroke();
+    if (band > 4) { curtainPath(c.pts, 4); ctx.strokeStyle = 'rgba(0,0,0,.35)'; ctx.lineWidth = Math.max(0.6, band * 0.12); ctx.stroke(); } // pleats
     if (sel && selectedSeg >= 0 && selectedSeg < c.pts.length - 1) { curtainPath(c.pts.slice(selectedSeg, selectedSeg + 2), 0); ctx.strokeStyle = 'rgba(178,58,42,.55)'; ctx.lineWidth = 14; ctx.stroke(); }
     const mid = c.pts[Math.floor((c.pts.length - 1) / 2)], nxt = c.pts[Math.floor((c.pts.length - 1) / 2) + 1] || mid, m = toScreen((mid.x + nxt.x) / 2, (mid.y + nxt.y) / 2);
     label(m.x, m.y - 16, `${c.name} · ${fmtLen(curtainLength(c))}`, '#5a1f2a');
