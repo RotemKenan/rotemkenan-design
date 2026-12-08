@@ -700,8 +700,29 @@ function curtainSnap(w, from, ortho) {
       if (d < bd) { bd = d; best = q; }
     }
   }
-  const p = best || { ...w };
-  if (ortho && from) { if (Math.abs(p.x - from.x) > Math.abs(p.y - from.y)) p.y = from.y; else p.x = from.x; }
+  let p = best || { ...w };
+  // straight by default: the line locks to 0°, 45° or 90° (and to the angle of the wall it starts on); Shift = free angle
+  if (!ortho && from) {
+    const L = Math.hypot(p.x - from.x, p.y - from.y); if (L < 1) return p;
+    const angles = [0, 45, 90, 135, 180, 225, 270, 315].map((d) => (d * Math.PI) / 180);
+    for (const s of solidSegments(state.venue)) { // walls through the start point give their own angle (bay walls etc.)
+      const dx = s.x2 - s.x1, dy = s.y2 - s.y1, L2 = dx * dx + dy * dy; if (L2 < 100) continue;
+      const t = ((from.x - s.x1) * dx + (from.y - s.y1) * dy) / L2;
+      if (t > -0.01 && t < 1.01 && Math.abs((from.x - s.x1) * dy - (from.y - s.y1) * dx) / Math.sqrt(L2) < 3) { const a = Math.atan2(dy, dx); angles.push(a, a + Math.PI); }
+    }
+    const cur = Math.atan2(p.y - from.y, p.x - from.x);
+    const diff = (a) => Math.abs(Math.atan2(Math.sin(a - cur), Math.cos(a - cur)));
+    const a = angles.reduce((b, x) => (diff(x) < diff(b) ? x : b));
+    p = { x: from.x + Math.cos(a) * L * Math.cos(a - cur), y: from.y + Math.sin(a) * L * Math.cos(a - cur) };
+    // land exactly on a wall crossing this straight line, when one is near
+    let hitT = null;
+    for (const s of solidSegments(state.venue)) {
+      const ex = s.x2 - s.x1, ey = s.y2 - s.y1, rx = p.x - from.x, ry = p.y - from.y, den = rx * ey - ry * ex; if (Math.abs(den) < 1e-6) continue;
+      const t = ((s.x1 - from.x) * ey - (s.y1 - from.y) * ex) / den, u = ((s.x1 - from.x) * ry - (s.y1 - from.y) * rx) / den;
+      if (u >= 0 && u <= 1 && t > 0.02 && Math.abs(t - 1) * L * view.scale < 12 && (hitT === null || Math.abs(t - 1) < Math.abs(hitT - 1))) hitT = t;
+    }
+    if (hitT !== null) p = { x: from.x + (p.x - from.x) * hitT, y: from.y + (p.y - from.y) * hitT };
+  }
   return p;
 }
 function curtainClick(w, ortho) {
