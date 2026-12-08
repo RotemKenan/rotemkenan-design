@@ -76,6 +76,7 @@ export function draw(clean = false) {
     drawItem(p, it, state.selection.includes(p.id), bad.has(p.id));
   }
   if (!clean) drawOverlay();
+  drawCurtains(clean);
   if (!clean) drawGhosts();
   if (!clean && document.getElementById('seatsToggle')?.checked) drawSeatBadges();
 
@@ -412,6 +413,7 @@ let ERASE_PX = 8; // eraser brush radius on screen (px); set with the size slide
 export const setEraseSize = (px) => { ERASE_PX = Math.max(2, Math.min(40, px)); draw(); };
 export const eraseSize = () => ERASE_PX;
 let erasing = null; // { hover, down, hit } while the eraser is on
+let curtainTool = null, selectedCurtain = null; // curtain plan: the line being drawn, and the chosen curtain
 let measuring = null; // { a?: point } while the measure tool is on
 export const isMeasuring = () => !!measuring;
 export function toggleMeasure(on = !measuring) { measuring = on ? {} : null; canvas.style.cursor = on ? 'crosshair' : 'grab'; draw(); return !!measuring; }
@@ -449,6 +451,7 @@ export function startCalibrate(cb) { calib = { pts: [], cb }; canvas.style.curso
 
 canvas.addEventListener('pointerdown', (e) => {
   const { sx, sy } = rel(e), w = toWorld(sx, sy);
+  if (curtainTool && e.button === 0) { curtainClick(w, e.shiftKey); return; }
   if (erasing && e.button === 0) { canvas.setPointerCapture(e.pointerId); erasing.down = true; erasing.hit = false; eraseAt(w); return; }
   if (measuring) {
     const pt = snapPoint(w, measuring.a, e.shiftKey);
@@ -470,6 +473,8 @@ canvas.addEventListener('pointerdown', (e) => {
   const gi = ghosts.length ? ghostAt(w.x, w.y) : -1;
   if (gi >= 0) { const [g] = ghosts.splice(gi, 1); canvas.dispatchEvent(new CustomEvent('ghost-accept', { detail: [g] })); draw(); return; }
   const p = hit(w.x, w.y);
+  const cHit = !p && !VIEWER ? curtainAt(sx, sy) : null;
+  if (cHit || selectedCurtain) { selectedCurtain = cHit?.id || null; emit('curtain-select'); if (cHit) { draw(); return; } }
   if (p) {
     // Shift/Ctrl on a piece that is already selected: keep the group for dragging; it is only un-selected on a plain click (no drag)
     const toggleOff = (e.shiftKey || e.ctrlKey || e.metaKey) && state.selection.includes(p.id) ? p.id : null;
@@ -488,6 +493,7 @@ canvas.addEventListener('pointerdown', (e) => {
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 canvas.addEventListener('pointermove', (e) => {
   const { sx, sy } = rel(e), w = toWorld(sx, sy);
+  if (curtainTool) { curtainTool.hover = curtainSnap(w, curtainTool.pts.at(-1), e.shiftKey); draw(); return; }
   if (erasing) { erasing.hover = { x: sx, y: sy }; if (erasing.down) eraseAt(w); else draw(); return; }
   if (calib) { calibHover = { x: sx, y: sy }; draw(); return; }
   if (measuring) { measuring.hover = snapPoint(w, measuring.a, e.shiftKey); draw(); return; }
@@ -562,6 +568,8 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'Space') { spaceDown = true; return; }
   if (e.key === 'Escape' && measuring) { toggleMeasure(false); emit('measureMode'); return; }
   if (e.key === 'Escape' && erasing) { toggleEraser(false); emit('measureMode'); return; }
+  if (curtainTool) { if (e.key === 'Enter') finishCurtain(); else if (e.key === 'Escape') toggleCurtainTool(false); else if (e.key === 'Backspace') { curtainTool.pts.pop(); draw(); } e.preventDefault(); emit('measureMode'); return; }
+  if (selectedCurtain && (e.key === 'Delete' || e.key === 'Backspace') && !state.selection.length) { deleteCurtain(selectedCurtain); return; }
   if (erasing && (e.key === '[' || e.key === ']')) { setEraseSize(ERASE_PX + (e.key === ']' ? 2 : -2)); emit('measureMode'); return; }
   if (mod && k === 'z') { e.preventDefault(); emit(e.shiftKey ? 'redo' : 'undo'); return; }
   if (mod && k === 'y') { e.preventDefault(); emit('redo'); return; }
@@ -667,4 +675,85 @@ function eraseAt(w) {
   if (texts.length !== (v.texts || []).length) changed = true;
   if (changed) { v.segments = out; v.texts = texts; erasing.hit = true; }
   draw();
+}
+
+// ---------- curtain plan: draw curtain lines along the plan ----------
+// Click to add points (they snap to wall corners and onto walls), Shift = straight, Enter or a click on the last point finishes.
+export const curtainLength = (c) => c.pts.slice(1).reduce((t, q, i) => t + Math.hypot(q.x - c.pts[i].x, q.y - c.pts[i].y), 0);
+export const getSelectedCurtain = () => (state.curtains || []).find((c) => c.id === selectedCurtain) || null;
+export const isDrawingCurtain = () => !!curtainTool;
+export function toggleCurtainTool(on = !curtainTool) {
+  curtainTool = on ? { pts: [], hover: null } : null;
+  if (on) { measuring = null; erasing = null; }
+  canvas.style.cursor = on ? 'crosshair' : 'grab'; draw(); return !!curtainTool;
+}
+// corners first, then the nearest point on a wall, then the free point
+function curtainSnap(w, from, ortho) {
+  const tol = 12 / view.scale;
+  let best = null, bd = tol;
+  for (const s of solidSegments(state.venue)) for (const q of [{ x: s.x1, y: s.y1 }, { x: s.x2, y: s.y2 }]) { const d = Math.hypot(q.x - w.x, q.y - w.y); if (d < bd) { bd = d; best = { ...q }; } }
+  if (!best) {
+    bd = tol;
+    for (const s of solidSegments(state.venue)) {
+      const dx = s.x2 - s.x1, dy = s.y2 - s.y1, L2 = dx * dx + dy * dy; if (L2 < 1) continue;
+      const t = Math.max(0, Math.min(1, ((w.x - s.x1) * dx + (w.y - s.y1) * dy) / L2)), q = { x: s.x1 + dx * t, y: s.y1 + dy * t }, d = Math.hypot(q.x - w.x, q.y - w.y);
+      if (d < bd) { bd = d; best = q; }
+    }
+  }
+  const p = best || { ...w };
+  if (ortho && from) { if (Math.abs(p.x - from.x) > Math.abs(p.y - from.y)) p.y = from.y; else p.x = from.x; }
+  return p;
+}
+function curtainClick(w, ortho) {
+  const p = curtainSnap(w, curtainTool.pts.at(-1), ortho), last = curtainTool.pts.at(-1);
+  if (last && Math.hypot(p.x - last.x, p.y - last.y) * view.scale < 8) { finishCurtain(); return; } // clicked the last point again
+  curtainTool.pts.push(p); draw();
+}
+function finishCurtain() {
+  const pts = curtainTool?.pts || [];
+  if (pts.length >= 2) {
+    const n = (state.curtains || []).length + 1;
+    const c = { id: newId('c'), name: `${document.documentElement.lang === 'he' ? 'וילון' : 'Curtain'} ${n}`, pts, height: Math.min(state.venue?.wallHeight || 320, 600) - 10, fabric: 'sheer', color: '#f4efe6', fullness: 2 };
+    (state.curtains ||= []).push(c); selectedCurtain = c.id;
+    curtainTool = { pts: [], hover: null };
+    emit('curtains'); emit('curtain-select');
+  } else toggleCurtainTool(false);
+  draw();
+}
+export function updateCurtain(id, patch) { const c = (state.curtains || []).find((x) => x.id === id); if (c) { Object.assign(c, patch); emit('curtains'); } }
+export function deleteCurtain(id) { state.curtains = (state.curtains || []).filter((c) => c.id !== id); if (selectedCurtain === id) selectedCurtain = null; emit('curtains'); emit('curtain-select'); }
+function curtainAt(sx, sy) {
+  for (const c of state.curtains || []) for (let i = 1; i < c.pts.length; i++) {
+    const A = toScreen(c.pts[i - 1].x, c.pts[i - 1].y), B = toScreen(c.pts[i].x, c.pts[i].y), dx = B.x - A.x, dy = B.y - A.y, L2 = dx * dx + dy * dy || 1;
+    const t = Math.max(0, Math.min(1, ((sx - A.x) * dx + (sy - A.y) * dy) / L2));
+    if (Math.hypot(A.x + dx * t - sx, A.y + dy * t - sy) < 9) return c;
+  }
+  return null;
+}
+// a curtain on the plan: a thick band in its colour with a wave, and its length
+function curtainPath(pts, amp) {
+  ctx.beginPath();
+  for (let i = 1; i < pts.length; i++) {
+    const A = toScreen(pts[i - 1].x, pts[i - 1].y), B = toScreen(pts[i].x, pts[i].y), L = Math.hypot(B.x - A.x, B.y - A.y), ux = (B.x - A.x) / (L || 1), uy = (B.y - A.y) / (L || 1);
+    for (let d = 0; d <= L; d += 2) { const o = Math.sin(d / 5) * amp, x = A.x + ux * d - uy * o, y = A.y + uy * d + ux * o; if (i === 1 && d === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y); }
+  }
+}
+function drawCurtains(clean) {
+  for (const c of state.curtains || []) {
+    const sel = c.id === selectedCurtain && !clean;
+    ctx.save(); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    curtainPath(c.pts, 0); ctx.strokeStyle = sel ? '#b07a3e' : '#5a1f2a'; ctx.lineWidth = sel ? 9 : 7; ctx.stroke();
+    curtainPath(c.pts, 2.2); ctx.strokeStyle = c.color || '#f4efe6'; ctx.lineWidth = 3.5; ctx.stroke();
+    const mid = c.pts[Math.floor((c.pts.length - 1) / 2)], nxt = c.pts[Math.floor((c.pts.length - 1) / 2) + 1] || mid, m = toScreen((mid.x + nxt.x) / 2, (mid.y + nxt.y) / 2);
+    label(m.x, m.y - 16, `${c.name} · ${fmtLen(curtainLength(c))}`, '#5a1f2a');
+    ctx.restore();
+  }
+  if (curtainTool && !clean) {
+    const pts = [...curtainTool.pts, ...(curtainTool.hover ? [curtainTool.hover] : [])];
+    if (pts.length >= 2) {
+      ctx.save(); ctx.setLineDash([8, 5]); curtainPath(pts, 0); ctx.strokeStyle = '#5a1f2a'; ctx.lineWidth = 3; ctx.stroke(); ctx.restore();
+      for (let i = 1; i < pts.length; i++) { const A = toScreen(pts[i - 1].x, pts[i - 1].y), B = toScreen(pts[i].x, pts[i].y); label((A.x + B.x) / 2, (A.y + B.y) / 2 - 12, fmtLen(Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y)), '#5a1f2a'); }
+    }
+    for (const q of pts) { const s = toScreen(q.x, q.y); ctx.fillStyle = '#5a1f2a'; ctx.beginPath(); ctx.arc(s.x, s.y, 4, 0, Math.PI * 2); ctx.fill(); }
+  }
 }

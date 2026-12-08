@@ -329,6 +329,8 @@ function renderInspector() {
   const box = $('inspector');
   const sel = plan.selection();
   $('alignBar').classList.toggle('hidden', sel.length < 2);
+  const cur = !sel.length && plan.getSelectedCurtain();
+  if (cur) { renderCurtainPanel(box, cur); return; }
   if (!sel.length) { box.classList.add('hidden'); return; }
   box.classList.remove('hidden');
   if (sel.length > 1) {
@@ -484,6 +486,7 @@ function renderMeasureUi() {
   $('measureBtn').textContent = on ? t('measureOn') : t('measure');
   const er = plan.isErasing(); $('eraseBtn').textContent = er ? t('eraseOn') : t('erase'); $('eraseBtn').classList.toggle('primary', er);
   $('eraseSizeBox').classList.toggle('hidden', !er); $('eraseSize').value = plan.eraseSize();
+  const cu = plan.isDrawingCurtain(); $('curtainBtn').textContent = cu ? t('curtainOn') : t('curtainBtn'); $('curtainBtn').classList.toggle('primary', cu);
   $('measureBtn').classList.toggle('primary', on);
   $('clearMeasures').classList.toggle('hidden', !(state.measures || []).length);
 }
@@ -553,14 +556,14 @@ onChange((reason) => {
   if (['measure', 'measureMode', 'load'].includes(reason)) renderMeasureUi();
   if (reason === 'mood') renderMood();
   // one user action can fire several changes in a row — record them as a single undo step
-  if (reason === 'furniture' || reason === 'placed' || reason === 'venue') { clearTimeout(commitTimer); commitTimer = setTimeout(() => { commitHistory(); refreshUndo(); }, 0); }
+  if (reason === 'furniture' || reason === 'placed' || reason === 'venue' || reason === 'curtains') { clearTimeout(commitTimer); commitTimer = setTimeout(() => { commitHistory(); refreshUndo(); }, 0); }
   if (['furniture', 'placed', 'mood', 'load', 'restored'].includes(reason)) renderFurniture();
   refreshUndo();
   if (reason !== 'move') renderInspector();
   if (reason !== 'moodText') { plan.draw(); if (reason !== 'move') renderStats(); }
   if (show3d()) {
     if (reason === 'move' || reason === 'select') view3d.sync();
-    else if (['placed', 'furniture', 'venue', 'mood', 'load', 'restored'].includes(reason)) { clearTimeout(rebuild3d); rebuild3d = setTimeout(() => view3d.rebuild(), 120); }
+    else if (['placed', 'furniture', 'venue', 'mood', 'load', 'restored', 'curtains'].includes(reason)) { clearTimeout(rebuild3d); rebuild3d = setTimeout(() => view3d.rebuild(), 120); }
   }
   if (reason !== 'select' && reason !== 'move') autosave();
 });
@@ -764,19 +767,26 @@ function openCount() {
       <td>${r.photo ? `<img src="${r.photo}" alt="">` : ''}</td><td>${esc(r.name)}<div class="hint">${r.size} cm</div></td>
       <td><b>${r.n}</b></td><td>${r.stock ?? '—'}${r.stock && r.n > r.stock ? ` ⚠ ${t('countOver', { n: r.n - r.stock })}` : ''}</td><td>${esc(r.sku || '—')}</td><td>${r.seats || '—'}</td></tr>`).join('')}
     </tbody></table>`).join('');
+  const cs = state.curtains || [];
+  if (cs.length) $('countBody').insertAdjacentHTML('beforeend', `<h3>🪟 ${t('curtainsTitle')} <small>· ${cs.length}</small></h3>
+    <table class="count-table"><thead><tr><th>${t('countItem')}</th><th>${t('curtainLenCol')}</th><th>${t('curtainHeight')}</th><th>${t('curtainFabric')}</th><th>${t('curtainFabricNeed')}</th></tr></thead><tbody>
+    ${cs.map((c) => { const L = plan.curtainLength(c) / 100; return `<tr><td><span class="sw-dot" style="background:${c.color}"></span> ${esc(c.name)}</td><td>${L.toFixed(2)} m</td><td>${(c.height / 100).toFixed(2)} m</td><td>${t('fabric_' + c.fabric)}</td><td><b>${(L * (c.fullness || 2)).toFixed(2)} m</b> (×${c.fullness || 2})</td></tr>`; }).join('')}
+    </tbody></table><p class="hint">${t('curtainTotal', { len: cs.reduce((s, c) => s + plan.curtainLength(c), 0) / 100 > 0 ? (cs.reduce((s, c) => s + plan.curtainLength(c), 0) / 100).toFixed(2) : '0', fab: cs.reduce((s, c) => s + (plan.curtainLength(c) / 100) * (c.fullness || 2), 0).toFixed(2) })}</p>`);
   $('countDialog').showModal();
 }
 $('countBtn').onclick = openCount; $('countBtn2').onclick = openCount; $('countTop').onclick = openCount;
 $('countClose').onclick = () => $('countDialog').close();
 $('countCopy').onclick = async () => {
   const rows = countRows(), groups = [...new Set(rows.map((r) => r.supplier))];
-  const txt = [`${eventLabel(state.eventName)}${state.brief?.date ? ' · ' + state.brief.date : ''}`, ...groups.flatMap((g) => ['', `*${g || t('countNoSupplier')}*`, ...rows.filter((r) => r.supplier === g).map((r) => `${r.n} × ${r.name}${r.sku ? ` (${t('countSku')} ${r.sku})` : ''}`)]), '', t('countSummary', { n: rows.reduce((s, r) => s + r.n, 0), kinds: rows.length, seats: rows.reduce((s, r) => s + r.seats, 0) })].join('\n');
+  const txt = [`${eventLabel(state.eventName)}${state.brief?.date ? ' · ' + state.brief.date : ''}`, ...groups.flatMap((g) => ['', `*${g || t('countNoSupplier')}*`, ...rows.filter((r) => r.supplier === g).map((r) => `${r.n} × ${r.name}${r.sku ? ` (${t('countSku')} ${r.sku})` : ''}`)]), '', t('countSummary', { n: rows.reduce((s, r) => s + r.n, 0), kinds: rows.length, seats: rows.reduce((s, r) => s + r.seats, 0) }),
+    ...((state.curtains || []).length ? ['', `*${t('curtainsTitle')}*`, ...state.curtains.map((c) => { const L = plan.curtainLength(c) / 100; return `${c.name}: ${L.toFixed(2)} m × ${(c.height / 100).toFixed(2)} m · ${t('fabric_' + c.fabric)} ${c.color} · ${t('curtainFabricNeed')} ${(L * (c.fullness || 2)).toFixed(2)} m`; })] : [])].join('\n');
   try { await navigator.clipboard.writeText(txt); toast(t('countCopied')); } catch { prompt(t('countCopy'), txt); }
 };
 $('countCsv').onclick = () => {
   const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
   const lines = [[t('countSupplier'), t('countItem'), t('countSku'), t('countQty'), t('countStock'), t('countSize'), t('countSeats')].map(q).join(','),
-    ...countRows().map((r) => [r.supplier, r.name, r.sku, r.n, r.stock ?? '', r.size, r.seats].map(q).join(','))];
+    ...countRows().map((r) => [r.supplier, r.name, r.sku, r.n, r.stock ?? '', r.size, r.seats].map(q).join(',')),
+    ...(state.curtains || []).map((c) => { const L = plan.curtainLength(c) / 100; return [t('curtainsTitle'), `${c.name} · ${t('fabric_' + c.fabric)} ${c.color}`, '', `${L.toFixed(2)} m`, '', `${t('curtainHeight')} ${(c.height / 100).toFixed(2)} m`, `${t('curtainFabricNeed')} ${(L * (c.fullness || 2)).toFixed(2)} m`].map(q).join(','); })];
   download(`${fileBase()} - items.csv`, '\ufeff' + lines.join('\r\n'), 'text/csv'); // BOM so Excel reads Hebrew
 };
 
@@ -823,3 +833,30 @@ $('eraseBtn').addEventListener('click', () => {
   renderMeasureUi();
 });
 $('eraseSize').addEventListener('input', (e) => plan.setEraseSize(+e.target.value));
+
+// ---------- curtain plan ----------
+const FABRICS = ['sheer', 'linen', 'velvet', 'blackout'];
+function renderCurtainPanel(box, c) {
+  box.classList.remove('hidden');
+  const len = plan.curtainLength(c) / 100, fab = len * (c.fullness || 2);
+  const swatches = [...new Set([...(state.mood.palette || []), '#f4efe6', '#ffffff', '#1b1918', '#5a1f2a', '#7a3416', '#2a2f4a'])].slice(0, 12);
+  box.innerHTML = `<strong>🪟 ${t('curtainTitle')}</strong>
+    <label>${t('label')}<input type="text" data-c="name" value="${esc(c.name || '')}"></label>
+    <div class="hint">${t('curtainLen', { len: len.toFixed(2), fab: fab.toFixed(2), x: c.fullness || 2 })}</div>
+    <label>${t('curtainHeight')}<input type="number" data-c="height" value="${c.height}" min="50"></label>
+    <label>${t('curtainFabric')}<select data-c="fabric">${FABRICS.map((f) => `<option value="${f}" ${c.fabric === f ? 'selected' : ''}>${t('fabric_' + f)}</option>`).join('')}</select></label>
+    <label>${t('curtainFull')}<select data-c="fullness">${[1, 1.5, 2, 2.5, 3].map((v) => `<option value="${v}" ${+c.fullness === v ? 'selected' : ''}>×${v}</option>`).join('')}</select></label>
+    <label>${t('curtainColor')}<input type="color" data-c="color" value="${c.color || '#f4efe6'}"></label>
+    <div class="swatches">${swatches.map((s) => `<button class="sw" data-sw="${s}" style="background:${s}" title="${s}"></button>`).join('')}</div>
+    <div class="row"><button data-a="del" class="danger">${t('delete')}</button></div>`;
+  box.querySelectorAll('[data-c]').forEach((inp) => (inp.onchange = () => { const k = inp.dataset.c; plan.updateCurtain(c.id, { [k]: ['height', 'fullness'].includes(k) ? +inp.value : inp.value }); renderInspector(); }));
+  box.querySelectorAll('[data-sw]').forEach((b) => (b.onclick = () => { plan.updateCurtain(c.id, { color: b.dataset.sw }); renderInspector(); }));
+  box.querySelector('[data-a=del]').onclick = () => plan.deleteCurtain(c.id);
+}
+$('curtainBtn').addEventListener('click', () => {
+  if (plan.isMeasuring()) plan.toggleMeasure(false);
+  if (plan.isErasing()) plan.toggleEraser(false);
+  if (plan.toggleCurtainTool()) toast(t('curtainHint'));
+  renderMeasureUi();
+});
+onChange((reason) => { if (reason === 'curtain-select' || reason === 'curtains') renderInspector(); });

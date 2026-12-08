@@ -179,6 +179,26 @@ export function rebuild() {
   }
 
   if (look) root.add(look.group);
+  // curtains from the curtain plan: pleated panels along each drawn line, from the floor to their height
+  for (const c of state.curtains || []) {
+    const h = (c.height || 300) * M, col = c.color || '#f4efe6';
+    const m = c.fabric === 'sheer' ? new THREE.MeshStandardMaterial({ color: col, transparent: true, opacity: 0.5, roughness: 0.9, side: THREE.DoubleSide, depthWrite: false })
+      : c.fabric === 'velvet' ? texMat('velvet', col, 2, { side: THREE.DoubleSide }) : c.fabric === 'linen' ? texMat('linen', col, 2, { side: THREE.DoubleSide })
+      : new THREE.MeshStandardMaterial({ color: col, roughness: 0.95, side: THREE.DoubleSide });
+    for (let i = 1; i < c.pts.length; i++) {
+      const a = c.pts[i - 1], b = c.pts[i], dx = (b.x - a.x) * M, dz = -(b.y - a.y) * M, len = Math.hypot(dx, dz); if (len < 0.05) continue;
+      const geo = new THREE.PlaneGeometry(len, h, Math.max(8, Math.round(len * 16)), 1), pos = geo.attributes.position, amp = 0.025 * (c.fullness || 2);
+      for (let k = 0; k < pos.count; k++) pos.setZ(k, Math.sin((pos.getX(k) / 0.16) * Math.PI) * amp);
+      geo.computeVertexNormals();
+      const cm = new THREE.Mesh(geo, m); cm.castShadow = c.fabric !== 'sheer'; cm.receiveShadow = true;
+      // drawn on a wall line → hang it 12 cm in front of the wall, on the room's side
+      let mx = ((a.x + b.x) / 2) * M, mz = -((a.y + b.y) / 2) * M, nx = -dz / len, nz = dx / len;
+      if ((cx - mx) * nx + (cz - mz) * nz < 0) { nx = -nx; nz = -nz; }
+      mx += nx * 0.12; mz += nz * 0.12;
+      cm.position.set(mx, h / 2 + 0.01, mz); cm.rotation.y = Math.atan2(-dz, dx);
+      root.add(cm);
+    }
+  }
 
   groups.clear();
   for (const p of state.placed) {

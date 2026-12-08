@@ -119,7 +119,7 @@ export const blankMood = () => ({
 const blankProject = () => ({
   id: newId('ev'), eventName: '', updated: Date.now(),
   brief: { client: '', type: 'wedding', date: '', guests: 0, venueName: '', notes: '' },
-  venue: null, mood: blankMood(), furniture: [], placed: [], measures: [], renders: [],
+  venue: null, mood: blankMood(), furniture: [], placed: [], measures: [], renders: [], curtains: [],
 });
 
 export const state = { ...blankProject(), selection: [], selectedId: null };
@@ -130,7 +130,7 @@ export function emit(reason) { listeners.forEach((fn) => fn(reason)); }
 
 export const itemOf = (p) => state.furniture.find((f) => f.id === p.itemId);
 
-const PERSISTED = ['id', 'eventName', 'updated', 'brief', 'venue', 'mood', 'furniture', 'placed', 'measures', 'renders'];
+const PERSISTED = ['id', 'eventName', 'updated', 'brief', 'venue', 'mood', 'furniture', 'placed', 'measures', 'renders', 'curtains'];
 export const snapshot = () => Object.fromEntries(PERSISTED.map((k) => [k, state[k]]));
 export const serialize = () => JSON.stringify({ ...snapshot(), version: 2 });
 
@@ -148,7 +148,7 @@ export const newProject = (name = '') => load({ ...blankProject(), eventName: na
 // ---------- undo / redo (furniture + placement) ----------
 const history = [], future = [];
 let lastSnap = '[[],[]]';
-const histSnap = () => JSON.stringify([state.furniture, state.placed, state.venue?.segments || null, state.venue?.texts || null]);
+const histSnap = () => JSON.stringify([state.furniture, state.placed, state.venue?.segments || null, state.venue?.texts || null, state.curtains || []]);
 export function commitHistory() {
   const now = histSnap();
   if (now === lastSnap) return;
@@ -156,7 +156,7 @@ export function commitHistory() {
   future.length = 0; lastSnap = now;
 }
 function restore(snap) {
-  const [f, p, segs, texts] = JSON.parse(snap); state.furniture = f; state.placed = p; lastSnap = snap;
+  const [f, p, segs, texts, curtains] = JSON.parse(snap); state.furniture = f; state.placed = p; state.curtains = curtains || []; lastSnap = snap;
   if (state.venue && segs) { state.venue.segments = segs; state.venue.texts = texts || []; }
   state.selection = state.selection.filter((id) => state.placed.some((p) => p.id === id)); }
 export function undo() { if (!history.length) return false; future.push(lastSnap); restore(history.pop()); return true; }
@@ -218,6 +218,7 @@ export async function packShare() {
     v: state.venue && { L: layers, s: segs.map((q) => [q.x1, q.y1, q.x2, q.y2].map(Math.round).concat(layers.indexOf(q.layer))), t: state.venue.texts, l: state.venue.layers, h: state.venue.wallHeight, k: state.venue.look },
     f: state.furniture.map((o) => Object.fromEntries(SHARE_KEYS.filter((k) => o[k] != null && o[k] !== '' && !isData(o[k])).map((k) => [k, o[k]]))),
     p: state.placed.map((q) => [fid.indexOf(q.itemId), Math.round(q.x), Math.round(q.y), Math.round(q.rot)].concat(q.label ? [q.label] : [])),
+    c: (state.curtains || []).map((c) => ({ ...c, pts: c.pts.map((q) => [Math.round(q.x), Math.round(q.y)]) })),
     m: { palette: state.mood.palette, roles: state.mood.roles, light: state.mood.light },
   };
   const z = await deflate(new TextEncoder().encode(JSON.stringify(data)));
@@ -236,6 +237,7 @@ export async function unpackShare(hash = location.hash) {
     eventName: d.n, brief: d.b, furniture, mood: d.m,
     venue: d.v && { segments: d.v.s.map(([x1, y1, x2, y2, li]) => ({ x1, y1, x2, y2, layer: d.v.L[li] })), texts: d.v.t, layers: d.v.l, wallHeight: d.v.h, look: d.v.k },
     placed: d.p.map(([fi, x, y, rot, label], i) => ({ id: `p${i}`, itemId: `f${fi}`, x, y, rot, ...(label ? { label } : {}) })),
+    curtains: (d.c || []).map((c) => ({ ...c, pts: c.pts.map(([x, y]) => ({ x, y })) })),
   };
 }
 

@@ -394,3 +394,8 @@ label.wide select { width: 100%; }
 .cloud-steps { padding-inline-start: 20px; line-height: 1.6; }
 .cloud-steps li { margin-bottom: 4px; }
 #cloudClientId { flex: 1; min-width: 0; }
+
+/* curtain panel */
+.swatches { display: flex; flex-wrap: wrap; gap: 5px; margin: 4px 0 8px; }
+.swatches .sw { width: 22px; height: 22px; border-radius: 50%; border: 1px solid rgba(0,0,0,.25); padding: 0; cursor: pointer; }
+.sw-dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; border: 1px solid rgba(0,0,0,.3); vertical-align: middle; }
