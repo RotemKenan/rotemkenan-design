@@ -236,7 +236,7 @@ function renderLayers() {
 const invLabel = (p) => itemName({ ...p, invId: p.id });
 // category chips above the inventory: all / sofas / armchairs / chairs & stools / tables / poufs / other
 const INV_CATS = {
-  sofas: ['sofa', 'channelSofa', 'curvedSofa', 'bench'],
+  sofas: ['sofa', 'channelSofa', 'curvedSofa', 'bench', 'platform'],
   armchairs: ['armchair', 'club', 'slipper', 'loungeChair'],
   chairs: ['chair', 'stool'],
   tables: ['bistro', 'lowTable', 'roundTable', 'rectTable', 'cocktail', 'counter', 'bar'],

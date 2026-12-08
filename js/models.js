@@ -166,6 +166,13 @@ export function buildItem(it, { chairs = true } = {}) {
       const wire = mesh(new THREE.CylinderGeometry(0.004, 0.004, Math.max(0.01, wh - cy - r)), mat('#888'), 0, (wh + cy + r) / 2, 0); g.add(wire);
       break;
     }
+    case 'platform': { // low white lounge bed / daybed base: slab top on square legs set in from the edge
+      const m = mat(c || '#f2f0ec', { roughness: 0.6 }), top = 0.05, leg = 0.05;
+      g.add(mesh(new THREE.BoxGeometry(w, top, d), m, 0, h - top / 2, 0));
+      for (const [sx, sz] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) g.add(mesh(new THREE.BoxGeometry(leg, h - top, leg), m, sx * (w / 2 - 0.06), (h - top) / 2, sz * (d / 2 - 0.06)));
+      g.add(mesh(new THREE.BoxGeometry(w - 0.1, 0.04, 0.03), m, 0, h - top - 0.02, d / 2 - 0.06)); // apron
+      break;
+    }
     case 'lamp': { // tall table lamp: round black foot, turned black metal stem, cream square shade with black edges
       const metal = mat('#1b1916', { metalness: 0.6, roughness: 0.4 }), shadeH = h * 0.3, sw = w;
       g.add(mesh(new THREE.CylinderGeometry(0.1, 0.12, 0.04, 32), metal, 0, 0.02, 0));
