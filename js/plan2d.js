@@ -804,6 +804,18 @@ function drawCurtains(clean) {
     curtainPath(c.pts, 0); ctx.strokeStyle = c.color || '#f4efe6'; ctx.lineWidth = band; ctx.stroke();
     if (band > 4) { curtainPath(c.pts, 4); ctx.strokeStyle = 'rgba(0,0,0,.35)'; ctx.lineWidth = Math.max(0.6, band * 0.12); ctx.stroke(); } // pleats
     if (sel && selectedSeg >= 0 && selectedSeg < c.pts.length - 1) { curtainPath(c.pts.slice(selectedSeg, selectedSeg + 2), 0); ctx.strokeStyle = 'rgba(178,58,42,.55)'; ctx.lineWidth = 14; ctx.stroke(); }
+    if (sel) { // the chosen curtain: a dimension line with its length beside every section, and the full size
+      const band = Math.max(1.5, 15 * view.scale);
+      for (let i = 1; i < c.pts.length; i++) {
+        const A = toScreen(c.pts[i - 1].x, c.pts[i - 1].y), B = toScreen(c.pts[i].x, c.pts[i].y), L = Math.hypot(B.x - A.x, B.y - A.y) || 1;
+        const off = band / 2 + 16, nx = -(B.y - A.y) / L * off, ny = (B.x - A.x) / L * off;
+        ctx.strokeStyle = '#2f6f8f'; ctx.lineWidth = 1.2; ctx.beginPath();
+        ctx.moveTo(A.x + nx, A.y + ny); ctx.lineTo(B.x + nx, B.y + ny);
+        for (const P of [A, B]) { ctx.moveTo(P.x + nx * 0.6, P.y + ny * 0.6); ctx.lineTo(P.x + nx * 1.4, P.y + ny * 1.4); }
+        ctx.stroke();
+        label((A.x + B.x) / 2 + nx, (A.y + B.y) / 2 + ny, fmtLen(Math.hypot(c.pts[i].x - c.pts[i - 1].x, c.pts[i].y - c.pts[i - 1].y)), '#2f6f8f');
+      }
+    }
     const mid = c.pts[Math.floor((c.pts.length - 1) / 2)], nxt = c.pts[Math.floor((c.pts.length - 1) / 2) + 1] || mid, m = toScreen((mid.x + nxt.x) / 2, (mid.y + nxt.y) / 2);
     label(m.x, m.y - 16, `${c.name} · ${fmtLen(curtainLength(c))}`, '#5a1f2a');
     ctx.restore();

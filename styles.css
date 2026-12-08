@@ -399,3 +399,6 @@ label.wide select { width: 100%; }
 .swatches { display: flex; flex-wrap: wrap; gap: 5px; margin: 4px 0 8px; }
 .swatches .sw { width: 22px; height: 22px; border-radius: 50%; border: 1px solid rgba(0,0,0,.25); padding: 0; cursor: pointer; }
 .sw-dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; border: 1px solid rgba(0,0,0,.3); vertical-align: middle; }
+
+.curtain-dims { background: rgba(47,111,143,.08); border-radius: 8px; padding: 8px 10px; margin: 6px 0 8px; line-height: 1.7; font-size: 13px; }
+.curtain-dims b { color: #2f6f8f; font-weight: 600; margin-inline-end: 4px; }

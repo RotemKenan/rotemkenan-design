@@ -842,7 +842,12 @@ function renderCurtainPanel(box, c) {
   const swatches = [...new Set([...(state.mood.palette || []), '#f4efe6', '#ffffff', '#1b1918', '#5a1f2a', '#7a3416', '#2a2f4a'])].slice(0, 12);
   box.innerHTML = `<strong>🪟 ${t('curtainTitle')}</strong>
     <label>${t('label')}<input type="text" data-c="name" value="${esc(c.name || '')}"></label>
-    <div class="hint">${t('curtainLen', { len: len.toFixed(2), fab: fab.toFixed(2), x: c.fullness || 2 })}</div>
+    <div class="curtain-dims">
+      <div><b>${t('curtainTotalLen')}</b> ${len.toFixed(2)} ${t('m')}</div>
+      <div><b>${t('curtainHeightLbl')}</b> ${(c.height / 100).toFixed(2)} ${t('m')}</div>
+      ${c.pts.length > 2 ? `<div><b>${t('curtainSections')}</b> ${c.pts.slice(1).map((q, i) => (Math.hypot(q.x - c.pts[i].x, q.y - c.pts[i].y) / 100).toFixed(2)).join(' + ')} ${t('m')}</div>` : ''}
+      <div><b>${t('curtainFabricLbl')}</b> ${fab.toFixed(2)} ${t('m')} (×${c.fullness || 2}) · ${((len * (c.height / 100)) || 0).toFixed(1)} ${t('sqm')}</div>
+    </div>
     <label>${t('curtainHeight')}<input type="number" data-c="height" value="${c.height}" min="50"></label>
     <label>${t('curtainFabric')}<select data-c="fabric">${FABRICS.map((f) => `<option value="${f}" ${c.fabric === f ? 'selected' : ''}>${t('fabric_' + f)}</option>`).join('')}</select></label>
     <label>${t('curtainFull')}<select data-c="fullness">${[1, 1.5, 2, 2.5, 3].map((v) => `<option value="${v}" ${+c.fullness === v ? 'selected' : ''}>×${v}</option>`).join('')}</select></label>
