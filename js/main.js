@@ -848,7 +848,10 @@ function renderCurtainPanel(box, c) {
     <label>${t('curtainFull')}<select data-c="fullness">${[1, 1.5, 2, 2.5, 3].map((v) => `<option value="${v}" ${+c.fullness === v ? 'selected' : ''}>×${v}</option>`).join('')}</select></label>
     <label>${t('curtainColor')}<input type="color" data-c="color" value="${c.color || '#f4efe6'}"></label>
     <div class="swatches">${swatches.map((s) => `<button class="sw" data-sw="${s}" style="background:${s}" title="${s}"></button>`).join('')}</div>
-    <div class="row"><button data-a="del" class="danger">${t('delete')}</button></div>`;
+    ${c.pts.length > 2 && plan.getSelectedSeg() >= 0 ? `<div class="row"><button data-a="delseg">${t('curtainDelSeg', { len: (Math.hypot(c.pts[plan.getSelectedSeg() + 1].x - c.pts[plan.getSelectedSeg()].x, c.pts[plan.getSelectedSeg() + 1].y - c.pts[plan.getSelectedSeg()].y) / 100).toFixed(2) })}</button></div>` : ''}
+    <div class="hint">${t('curtainSegHint')}</div>
+    <div class="row"><button data-a="del" class="danger">${t('curtainDelAll')}</button></div>`;
+  box.querySelector('[data-a=delseg]')?.addEventListener('click', () => plan.deleteCurtainSeg(c.id, plan.getSelectedSeg()));
   box.querySelectorAll('[data-c]').forEach((inp) => (inp.onchange = () => { const k = inp.dataset.c; plan.updateCurtain(c.id, { [k]: ['height', 'fullness'].includes(k) ? +inp.value : inp.value }); renderInspector(); }));
   box.querySelectorAll('[data-sw]').forEach((b) => (b.onclick = () => { plan.updateCurtain(c.id, { color: b.dataset.sw }); renderInspector(); }));
   box.querySelector('[data-a=del]').onclick = () => plan.deleteCurtain(c.id);

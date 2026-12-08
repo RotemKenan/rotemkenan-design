@@ -413,7 +413,7 @@ let ERASE_PX = 8; // eraser brush radius on screen (px); set with the size slide
 export const setEraseSize = (px) => { ERASE_PX = Math.max(2, Math.min(40, px)); draw(); };
 export const eraseSize = () => ERASE_PX;
 let erasing = null; // { hover, down, hit } while the eraser is on
-let curtainTool = null, selectedCurtain = null; // curtain plan: the line being drawn, and the chosen curtain
+let curtainTool = null, selectedCurtain = null, selectedSeg = -1; // curtain plan: the line being drawn, and the chosen curtain
 let measuring = null; // { a?: point } while the measure tool is on
 export const isMeasuring = () => !!measuring;
 export function toggleMeasure(on = !measuring) { measuring = on ? {} : null; canvas.style.cursor = on ? 'crosshair' : 'grab'; draw(); return !!measuring; }
@@ -536,7 +536,7 @@ canvas.addEventListener('pointermove', (e) => {
   emit('move');
 });
 canvas.addEventListener('pointerup', () => {
-  if (erasing?.down) { erasing.down = false; if (erasing.hit) emit('venue'); return; }
+  if (erasing?.down) { erasing.down = false; if (erasing.hit) { emit('venue'); emit('curtains'); } return; }
   if (drag?.mode === 'marquee') {
     const x0 = Math.min(marquee.x0, marquee.x1), x1 = Math.max(marquee.x0, marquee.x1), y0 = Math.min(marquee.y0, marquee.y1), y1 = Math.max(marquee.y0, marquee.y1);
     setSelection(state.placed.filter((p) => p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1).map((p) => p.id));
@@ -673,6 +673,7 @@ function eraseAt(w) {
   }
   const texts = (v.texts || []).filter((t) => Math.hypot(t.x - w.x, t.y - w.y) > r + (t.h || 20) / 2);
   if (texts.length !== (v.texts || []).length) changed = true;
+  if (eraseCurtains(w, r)) changed = true;
   if (changed) { v.segments = out; v.texts = texts; erasing.hit = true; }
   draw();
 }
@@ -742,12 +743,44 @@ function finishCurtain() {
   draw();
 }
 export function updateCurtain(id, patch) { const c = (state.curtains || []).find((x) => x.id === id); if (c) { Object.assign(c, patch); emit('curtains'); } }
+export const getSelectedSeg = () => selectedSeg;
+// remove one straight section of a curtain: the curtain splits in two (or just gets shorter at an end)
+export function deleteCurtainSeg(id, i) {
+  const c = (state.curtains || []).find((x) => x.id === id); if (!c || i < 0 || i >= c.pts.length - 1) return;
+  const a = c.pts.slice(0, i + 1), b = c.pts.slice(i + 1), keep = [a, b].filter((p) => p.length >= 2);
+  state.curtains = state.curtains.filter((x) => x !== c);
+  keep.forEach((pts, k) => state.curtains.push({ ...c, id: k ? newId('c') : c.id, name: k ? `${c.name} b` : c.name, pts }));
+  selectedCurtain = keep.length ? c.id : null; selectedSeg = -1;
+  emit('curtains'); emit('curtain-select');
+}
+// eraser: cut curtains the same way as drawing lines
+function eraseCurtains(w, r) {
+  let changed = false; const out = [];
+  for (const c of state.curtains || []) {
+    let run = [c.pts[0]]; const parts = [];
+    for (let i = 1; i < c.pts.length; i++) {
+      const A = c.pts[i - 1], B = c.pts[i], dx = B.x - A.x, dy = B.y - A.y, L2 = dx * dx + dy * dy || 1;
+      const fx = A.x - w.x, fy = A.y - w.y, bb = 2 * (fx * dx + fy * dy), cc = fx * fx + fy * fy - r * r, disc = bb * bb - 4 * L2 * cc;
+      const t1 = disc > 0 ? (-bb - Math.sqrt(disc)) / (2 * L2) : 2, t2 = disc > 0 ? (-bb + Math.sqrt(disc)) / (2 * L2) : 2;
+      if (disc <= 0 || t2 <= 0 || t1 >= 1) { run.push(B); continue; }
+      changed = true;
+      if (t1 > 0) run.push({ x: A.x + dx * t1, y: A.y + dy * t1 });
+      if (run.length >= 2) parts.push(run);
+      run = t2 < 1 ? [{ x: A.x + dx * t2, y: A.y + dy * t2 }, B] : [B];
+    }
+    if (run.length >= 2) parts.push(run);
+    const good = parts.filter((p) => p.slice(1).reduce((t, q, i) => t + Math.hypot(q.x - p[i].x, q.y - p[i].y), 0) > 5);
+    good.forEach((pts, k) => out.push({ ...c, id: k ? newId('c') : c.id, name: k ? `${c.name} b` : c.name, pts }));
+  }
+  if (changed) { state.curtains = out; if (!out.some((c) => c.id === selectedCurtain)) selectedCurtain = null; }
+  return changed;
+}
 export function deleteCurtain(id) { state.curtains = (state.curtains || []).filter((c) => c.id !== id); if (selectedCurtain === id) selectedCurtain = null; emit('curtains'); emit('curtain-select'); }
 function curtainAt(sx, sy) {
   for (const c of state.curtains || []) for (let i = 1; i < c.pts.length; i++) {
     const A = toScreen(c.pts[i - 1].x, c.pts[i - 1].y), B = toScreen(c.pts[i].x, c.pts[i].y), dx = B.x - A.x, dy = B.y - A.y, L2 = dx * dx + dy * dy || 1;
     const t = Math.max(0, Math.min(1, ((sx - A.x) * dx + (sy - A.y) * dy) / L2));
-    if (Math.hypot(A.x + dx * t - sx, A.y + dy * t - sy) < 9) return c;
+    if (Math.hypot(A.x + dx * t - sx, A.y + dy * t - sy) < 9) { selectedSeg = i - 1; return c; }
   }
   return null;
 }
@@ -765,6 +798,7 @@ function drawCurtains(clean) {
     ctx.save(); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
     curtainPath(c.pts, 0); ctx.strokeStyle = sel ? '#b07a3e' : '#5a1f2a'; ctx.lineWidth = sel ? 9 : 7; ctx.stroke();
     curtainPath(c.pts, 2.2); ctx.strokeStyle = c.color || '#f4efe6'; ctx.lineWidth = 3.5; ctx.stroke();
+    if (sel && selectedSeg >= 0 && selectedSeg < c.pts.length - 1) { curtainPath(c.pts.slice(selectedSeg, selectedSeg + 2), 0); ctx.strokeStyle = 'rgba(178,58,42,.55)'; ctx.lineWidth = 14; ctx.stroke(); }
     const mid = c.pts[Math.floor((c.pts.length - 1) / 2)], nxt = c.pts[Math.floor((c.pts.length - 1) / 2) + 1] || mid, m = toScreen((mid.x + nxt.x) / 2, (mid.y + nxt.y) / 2);
     label(m.x, m.y - 16, `${c.name} · ${fmtLen(curtainLength(c))}`, '#5a1f2a');
     ctx.restore();
