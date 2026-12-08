@@ -180,6 +180,14 @@ export function rebuild() {
 
   if (look) root.add(look.group);
   // curtains from the curtain plan: pleated panels along each drawn line, from the floor to their height
+  // columns on the plan (4 lines each) as rectangles, and the solid lines, for placing curtains
+  const solidSegs = visibleSegments(state.venue).filter((q) => !/dim|note|text|label|door/i.test(q.layer)), cols = [];
+  for (const q of solidSegs.filter((q) => /col/i.test(q.layer))) {
+    const mx = (q.x1 + q.x2) / 2, my = (q.y1 + q.y2) / 2;
+    let r = cols.find((o) => Math.abs(o.cx - mx) < 80 && Math.abs(o.cy - my) < 80);
+    if (!r) cols.push((r = { x0: Infinity, x1: -Infinity, y0: Infinity, y1: -Infinity, cx: mx, cy: my }));
+    r.x0 = Math.min(r.x0, q.x1, q.x2); r.x1 = Math.max(r.x1, q.x1, q.x2); r.y0 = Math.min(r.y0, q.y1, q.y2); r.y1 = Math.max(r.y1, q.y1, q.y2);
+  }
   for (const c of state.curtains || []) {
     const h = (c.height || 300) * M, col = c.color || '#f4efe6';
     const m = c.fabric === 'sheer' ? new THREE.MeshStandardMaterial({ color: col, transparent: true, opacity: 0.5, roughness: 0.9, side: THREE.DoubleSide, depthWrite: false })
@@ -191,10 +199,14 @@ export function rebuild() {
       for (let k = 0; k < pos.count; k++) pos.setZ(k, Math.sin((pos.getX(k) / 0.16) * Math.PI) * amp);
       geo.computeVertexNormals();
       const cm = new THREE.Mesh(geo, m); cm.castShadow = c.fabric !== 'sheer'; cm.receiveShadow = true;
-      // drawn on a wall line → hang it 12 cm in front of the wall, on the room's side
+      // drawn along a column → hang it 12 cm outside the column (and a little longer, so the corners close around it);
+      // drawn on a wall line → 12 cm in front of the wall, on the room's side; drawn in open space → right on the line
       let mx = ((a.x + b.x) / 2) * M, mz = -((a.y + b.y) / 2) * M, nx = -dz / len, nz = dx / len;
-      if ((cx - mx) * nx + (cz - mz) * nz < 0) { nx = -nx; nz = -nz; }
-      mx += nx * 0.12; mz += nz * 0.12;
+      const midX = (a.x + b.x) / 2, midY = (a.y + b.y) / 2;
+      const col = cols.find((r) => midX > r.x0 - 8 && midX < r.x1 + 8 && midY > r.y0 - 8 && midY < r.y1 + 8);
+      const onWall = !col && solidSegs.some((q) => { const ex = q.x2 - q.x1, ey = q.y2 - q.y1, L2 = ex * ex + ey * ey; if (L2 < 100) return false; const t = ((midX - q.x1) * ex + (midY - q.y1) * ey) / L2; return t > -0.02 && t < 1.02 && Math.abs((midX - q.x1) * ey - (midY - q.y1) * ex) / Math.sqrt(L2) < 6; });
+      if (col) { const ox = ((col.x0 + col.x1) / 2) * M, oz = -((col.y0 + col.y1) / 2) * M; if ((mx - ox) * nx + (mz - oz) * nz < 0) { nx = -nx; nz = -nz; } mx += nx * 0.12; mz += nz * 0.12; cm.scale.x = (len + 0.24) / len; }
+      else if (onWall) { if ((cx - mx) * nx + (cz - mz) * nz < 0) { nx = -nx; nz = -nz; } mx += nx * 0.12; mz += nz * 0.12; }
       cm.position.set(mx, h / 2 + 0.01, mz); cm.rotation.y = Math.atan2(-dz, dx);
       root.add(cm);
     }
