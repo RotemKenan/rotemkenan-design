@@ -482,6 +482,7 @@ $('scaleBtn').addEventListener('click', calibrateRoom);
 function renderMeasureUi() {
   const on = plan.isMeasuring();
   $('measureBtn').textContent = on ? t('measureOn') : t('measure');
+  const er = plan.isErasing(); $('eraseBtn').textContent = er ? t('eraseOn') : t('erase'); $('eraseBtn').classList.toggle('primary', er);
   $('measureBtn').classList.toggle('primary', on);
   $('clearMeasures').classList.toggle('hidden', !(state.measures || []).length);
 }
@@ -551,7 +552,7 @@ onChange((reason) => {
   if (['measure', 'measureMode', 'load'].includes(reason)) renderMeasureUi();
   if (reason === 'mood') renderMood();
   // one user action can fire several changes in a row — record them as a single undo step
-  if (reason === 'furniture' || reason === 'placed') { clearTimeout(commitTimer); commitTimer = setTimeout(() => { commitHistory(); refreshUndo(); }, 0); }
+  if (reason === 'furniture' || reason === 'placed' || reason === 'venue') { clearTimeout(commitTimer); commitTimer = setTimeout(() => { commitHistory(); refreshUndo(); }, 0); }
   if (['furniture', 'placed', 'mood', 'load', 'restored'].includes(reason)) renderFurniture();
   refreshUndo();
   if (reason !== 'move') renderInspector();
@@ -812,3 +813,11 @@ $('cloudSaveId').onclick = () => { const v = $('cloudClientId').value.trim(); if
 $('cloudOff').onclick = () => { cloud.signOut(); renderCloud(); toast(t('cloudDisconnected')); };
 onChange(async (reason) => { if (reason === 'cloud-deleted') { if (!(await restoreLastProject())) { newProject(t('newEventName')); await saveProject(); } afterOpen(); } });
 if (!VIEWER) renderCloud();
+
+// eraser for the venue drawing
+$('eraseBtn').addEventListener('click', () => {
+  if (!state.venue) { toast(t('eraseNoVenue')); return; }
+  if (plan.isMeasuring()) { plan.toggleMeasure(false); }
+  if (plan.toggleEraser()) toast(t('eraseHint'));
+  renderMeasureUi();
+});

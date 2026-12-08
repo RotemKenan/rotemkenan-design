@@ -180,6 +180,10 @@ function curvedPath(c, it, k) {
 }
 
 function drawOverlay() {
+  if (erasing?.hover) { // eraser brush
+    ctx.save(); ctx.strokeStyle = '#b23a2a'; ctx.fillStyle = 'rgba(178,58,42,.12)'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(erasing.hover.x, erasing.hover.y, ERASE_PX, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); ctx.restore();
+  }
   const sel = selection();
   if (sel.length === 1) { // rotate knob
     const it = itemOf(sel[0]); if (it) {
@@ -404,6 +408,8 @@ function magnet(p, it, skip) {
 let calib = null, calibHover = null;
 
 // ---------- measuring ----------
+const ERASE_PX = 16; // eraser brush radius on screen
+let erasing = null; // { hover, down, hit } while the eraser is on
 let measuring = null; // { a?: point } while the measure tool is on
 export const isMeasuring = () => !!measuring;
 export function toggleMeasure(on = !measuring) { measuring = on ? {} : null; canvas.style.cursor = on ? 'crosshair' : 'grab'; draw(); return !!measuring; }
@@ -441,6 +447,7 @@ export function startCalibrate(cb) { calib = { pts: [], cb }; canvas.style.curso
 
 canvas.addEventListener('pointerdown', (e) => {
   const { sx, sy } = rel(e), w = toWorld(sx, sy);
+  if (erasing && e.button === 0) { canvas.setPointerCapture(e.pointerId); erasing.down = true; erasing.hit = false; eraseAt(w); return; }
   if (measuring) {
     const pt = snapPoint(w, measuring.a, e.shiftKey);
     if (!measuring.a) { measuring.a = pt; draw(); return; }
@@ -479,6 +486,7 @@ canvas.addEventListener('pointerdown', (e) => {
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 canvas.addEventListener('pointermove', (e) => {
   const { sx, sy } = rel(e), w = toWorld(sx, sy);
+  if (erasing) { erasing.hover = { x: sx, y: sy }; if (erasing.down) eraseAt(w); else draw(); return; }
   if (calib) { calibHover = { x: sx, y: sy }; draw(); return; }
   if (measuring) { measuring.hover = snapPoint(w, measuring.a, e.shiftKey); draw(); return; }
   if (!drag) {
@@ -520,6 +528,7 @@ canvas.addEventListener('pointermove', (e) => {
   emit('move');
 });
 canvas.addEventListener('pointerup', () => {
+  if (erasing?.down) { erasing.down = false; if (erasing.hit) emit('venue'); return; }
   if (drag?.mode === 'marquee') {
     const x0 = Math.min(marquee.x0, marquee.x1), x1 = Math.max(marquee.x0, marquee.x1), y0 = Math.min(marquee.y0, marquee.y1), y1 = Math.max(marquee.y0, marquee.y1);
     setSelection(state.placed.filter((p) => p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1).map((p) => p.id));
@@ -550,6 +559,7 @@ window.addEventListener('keydown', (e) => {
   const mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
   if (e.code === 'Space') { spaceDown = true; return; }
   if (e.key === 'Escape' && measuring) { toggleMeasure(false); emit('measureMode'); return; }
+  if (e.key === 'Escape' && erasing) { toggleEraser(false); emit('measureMode'); return; }
   if (mod && k === 'z') { e.preventDefault(); emit(e.shiftKey ? 'redo' : 'undo'); return; }
   if (mod && k === 'y') { e.preventDefault(); emit('redo'); return; }
   if (mod && k === 'a') { e.preventDefault(); setSelection(state.placed.map((p) => p.id)); return; }
@@ -624,3 +634,34 @@ export function snapshotPlan(width = 1800, height = 1100) {
 }
 
 export { footprint };
+
+// ---------- eraser: wipe parts of the venue drawing (walls, dimension lines, notes) by dragging over them ----------
+// Lines are cut, not deleted whole: only the part under the brush goes. Furniture is never touched.
+export function toggleEraser(on = !erasing) {
+  erasing = on ? {} : null;
+  if (on) { measuring = null; }
+  canvas.style.cursor = on ? 'none' : 'grab'; draw(); return !!erasing;
+}
+export const isErasing = () => !!erasing;
+function eraseAt(w) {
+  const v = state.venue; if (!v) return;
+  const r = ERASE_PX / view.scale, out = [];
+  let changed = false;
+  for (const s of v.segments || []) {
+    const dx = s.x2 - s.x1, dy = s.y2 - s.y1, L2 = dx * dx + dy * dy;
+    if (L2 < 1e-6) { if (Math.hypot(s.x1 - w.x, s.y1 - w.y) < r) { changed = true; continue; } out.push(s); continue; }
+    // where along the line (0..1) the brush circle covers it: |A + t·d − P|² < r²
+    const fx = s.x1 - w.x, fy = s.y1 - w.y, b = 2 * (fx * dx + fy * dy), c = fx * fx + fy * fy - r * r, disc = b * b - 4 * L2 * c;
+    if (disc <= 0) { out.push(s); continue; }
+    const t1 = (-b - Math.sqrt(disc)) / (2 * L2), t2 = (-b + Math.sqrt(disc)) / (2 * L2);
+    if (t2 <= 0 || t1 >= 1) { out.push(s); continue; }
+    changed = true;
+    const at = (t) => ({ x: s.x1 + dx * t, y: s.y1 + dy * t }), min = 1 / Math.sqrt(L2); // keep pieces longer than ~1 cm
+    if (t1 > min) { const p = at(t1); out.push({ ...s, x2: p.x, y2: p.y }); }
+    if (t2 < 1 - min) { const p = at(t2); out.push({ ...s, x1: p.x, y1: p.y }); }
+  }
+  const texts = (v.texts || []).filter((t) => Math.hypot(t.x - w.x, t.y - w.y) > r + (t.h || 20) / 2);
+  if (texts.length !== (v.texts || []).length) changed = true;
+  if (changed) { v.segments = out; v.texts = texts; erasing.hit = true; }
+  draw();
+}

@@ -138,7 +138,7 @@ export function load(json) {
   Object.assign(state, base, data, { selection: [], selectedId: null });
   state.mood = { ...blankMood(), ...(data.mood || {}), roles: { ...blankMood().roles, ...(data.mood?.roles || {}) } };
   state.brief = { ...base.brief, ...(data.brief || {}) };
-  history.length = 0; future.length = 0; lastSnap = JSON.stringify([state.furniture, state.placed]);
+  history.length = 0; future.length = 0; lastSnap = histSnap();
   emit('load');
 }
 export const newProject = (name = '') => load({ ...blankProject(), eventName: name });
@@ -146,13 +146,17 @@ export const newProject = (name = '') => load({ ...blankProject(), eventName: na
 // ---------- undo / redo (furniture + placement) ----------
 const history = [], future = [];
 let lastSnap = '[[],[]]';
+const histSnap = () => JSON.stringify([state.furniture, state.placed, state.venue?.segments || null, state.venue?.texts || null]);
 export function commitHistory() {
-  const now = JSON.stringify([state.furniture, state.placed]);
+  const now = histSnap();
   if (now === lastSnap) return;
   history.push(lastSnap); if (history.length > 80) history.shift();
   future.length = 0; lastSnap = now;
 }
-function restore(snap) { [state.furniture, state.placed] = JSON.parse(snap); lastSnap = snap; state.selection = state.selection.filter((id) => state.placed.some((p) => p.id === id)); }
+function restore(snap) {
+  const [f, p, segs, texts] = JSON.parse(snap); state.furniture = f; state.placed = p; lastSnap = snap;
+  if (state.venue && segs) { state.venue.segments = segs; state.venue.texts = texts || []; }
+  state.selection = state.selection.filter((id) => state.placed.some((p) => p.id === id)); }
 export function undo() { if (!history.length) return false; future.push(lastSnap); restore(history.pop()); return true; }
 export function redo() { if (!future.length) return false; history.push(lastSnap); restore(future.pop()); return true; }
 export const canUndo = () => history.length > 0;
