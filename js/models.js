@@ -173,6 +173,26 @@ export function buildItem(it, { chairs = true } = {}) {
       g.add(mesh(new THREE.BoxGeometry(w - 0.1, 0.04, 0.03), m, 0, h - top - 0.02, d / 2 - 0.06)); // apron
       break;
     }
+    case 'animal': { // life-size standing cheetah: spotted body, head up, long tail (faces -y like every piece)
+      const cv = document.createElement('canvas'); cv.width = 256; cv.height = 256; const x = cv.getContext('2d');
+      x.fillStyle = c || '#e2b56e'; x.fillRect(0, 0, 256, 256);
+      let sd = 11; const rnd = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+      x.fillStyle = '#1c1612'; for (let i = 0; i < 140; i++) { x.beginPath(); x.ellipse(rnd() * 256, rnd() * 256, 3 + rnd() * 4, 3 + rnd() * 3.5, rnd() * 3, 0, Math.PI * 2); x.fill(); }
+      const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(2, 2);
+      const fur = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.75 }), belly = mat('#f2ead8'), dark = mat('#1c1612');
+      const L = d, legH = h * 0.5, bodyY = legH + h * 0.12; // the length runs along the piece's depth (toward its front)
+      const body = mesh(new THREE.SphereGeometry(1, 24, 16), fur, 0, bodyY, 0); body.scale.set(w * 0.42, h * 0.16, L * 0.34); g.add(body);
+      const chest = mesh(new THREE.SphereGeometry(1, 16, 12), belly, 0, bodyY - h * 0.02, -L * 0.22); chest.scale.set(w * 0.36, h * 0.15, L * 0.14); g.add(chest);
+      const neck = mesh(new THREE.CylinderGeometry(w * 0.13, w * 0.2, h * 0.28, 12), fur, 0, bodyY + h * 0.14, -L * 0.33); neck.rotation.x = -0.55; g.add(neck);
+      const head = mesh(new THREE.SphereGeometry(1, 18, 14), fur, 0, bodyY + h * 0.3, -L * 0.42); head.scale.set(w * 0.2, h * 0.09, L * 0.1); g.add(head);
+      const muzzle = mesh(new THREE.SphereGeometry(1, 12, 10), belly, 0, bodyY + h * 0.27, -L * 0.5); muzzle.scale.set(w * 0.1, h * 0.05, L * 0.05); g.add(muzzle);
+      for (const sx of [-1, 1]) { const ear = mesh(new THREE.ConeGeometry(w * 0.05, h * 0.05, 8), fur, sx * w * 0.13, bodyY + h * 0.38, -L * 0.42); g.add(ear); }
+      for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) g.add(mesh(new THREE.CylinderGeometry(w * 0.06, w * 0.05, legH + h * 0.08, 10), fur, sx * w * 0.24, (legH + h * 0.08) / 2, sz * L * 0.24));
+      const tail = new THREE.CatmullRomCurve3([new THREE.Vector3(0, bodyY, L * 0.33), new THREE.Vector3(0, bodyY - h * 0.25, L * 0.45), new THREE.Vector3(0, h * 0.08, L * 0.5)]);
+      g.add(mesh(new THREE.TubeGeometry(tail, 16, w * 0.035, 8), fur));
+      g.add(mesh(new THREE.SphereGeometry(w * 0.045, 8, 6), dark, 0, h * 0.08, L * 0.5));
+      break;
+    }
     case 'lamp': { // tall table lamp: round black foot, turned black metal stem, cream square shade with black edges
       const metal = mat('#1b1916', { metalness: 0.6, roughness: 0.4 }), shadeH = h * 0.3, sw = w;
       g.add(mesh(new THREE.CylinderGeometry(0.1, 0.12, 0.04, 32), metal, 0, 0.02, 0));
