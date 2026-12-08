@@ -10,6 +10,7 @@ const NAMED_UNITS = { mm: 0.1, cm: 1, m: 100 };
 export const VENUE_LIBRARY = [
   { file: 'assets/venues/ambassadors-hall.dxf', en: 'Ambassadors hall — empty (18.84 × 9.15 m)', he: 'אולם אמבסדורס — ריק (18.84 × 9.15 מ׳)' },
   { file: 'assets/venues/president-hall.dxf', look: 'kingDavid', en: 'President Hall (18.35 × 13.70 m)', he: 'אולם הנשיא — President Hall (18.35 × 13.70 מ׳)' },
+  { file: 'assets/venues/floor3-hall.dxf', en: 'Floor-3 events hall with balconies (33.61 × 14.36 m)', he: 'אולם אירועים קומה 3 עם מרפסות (33.61 × 14.36 מ׳)' },
 ];
 
 // A file is DXF only if it is text that starts with group code 0 / SECTION (or 999 comment).
