@@ -483,6 +483,7 @@ function renderMeasureUi() {
   const on = plan.isMeasuring();
   $('measureBtn').textContent = on ? t('measureOn') : t('measure');
   const er = plan.isErasing(); $('eraseBtn').textContent = er ? t('eraseOn') : t('erase'); $('eraseBtn').classList.toggle('primary', er);
+  $('eraseSizeBox').classList.toggle('hidden', !er); $('eraseSize').value = plan.eraseSize();
   $('measureBtn').classList.toggle('primary', on);
   $('clearMeasures').classList.toggle('hidden', !(state.measures || []).length);
 }
@@ -821,3 +822,4 @@ $('eraseBtn').addEventListener('click', () => {
   if (plan.toggleEraser()) toast(t('eraseHint'));
   renderMeasureUi();
 });
+$('eraseSize').addEventListener('input', (e) => plan.setEraseSize(+e.target.value));

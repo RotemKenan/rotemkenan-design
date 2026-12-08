@@ -408,7 +408,9 @@ function magnet(p, it, skip) {
 let calib = null, calibHover = null;
 
 // ---------- measuring ----------
-const ERASE_PX = 16; // eraser brush radius on screen
+let ERASE_PX = 8; // eraser brush radius on screen (px); set with the size slider or [ and ]
+export const setEraseSize = (px) => { ERASE_PX = Math.max(2, Math.min(40, px)); draw(); };
+export const eraseSize = () => ERASE_PX;
 let erasing = null; // { hover, down, hit } while the eraser is on
 let measuring = null; // { a?: point } while the measure tool is on
 export const isMeasuring = () => !!measuring;
@@ -554,12 +556,13 @@ window.addEventListener('keyup', (e) => { if (e.code === 'Space') spaceDown = fa
 let clipboard = [];
 window.addEventListener('keydown', (e) => {
   if (VIEWER) return;
-  if (/INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName)) return;
+  if (/INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName) && document.activeElement.id !== 'eraseSize') return; // the eraser slider keeps the plan keys
   if (!document.querySelector('#planView.active, #threeView.active')) return;
   const mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
   if (e.code === 'Space') { spaceDown = true; return; }
   if (e.key === 'Escape' && measuring) { toggleMeasure(false); emit('measureMode'); return; }
   if (e.key === 'Escape' && erasing) { toggleEraser(false); emit('measureMode'); return; }
+  if (erasing && (e.key === '[' || e.key === ']')) { setEraseSize(ERASE_PX + (e.key === ']' ? 2 : -2)); emit('measureMode'); return; }
   if (mod && k === 'z') { e.preventDefault(); emit(e.shiftKey ? 'redo' : 'undo'); return; }
   if (mod && k === 'y') { e.preventDefault(); emit('redo'); return; }
   if (mod && k === 'a') { e.preventDefault(); setSelection(state.placed.map((p) => p.id)); return; }
