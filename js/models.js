@@ -152,6 +152,20 @@ export function buildItem(it, { chairs = true } = {}) {
       for (const x of [-w / 2, w / 2]) g.add(mesh(new THREE.SphereGeometry(0.35, 16, 12), mat(accent, { roughness: 1 }), x, h, d / 2));
       break;
     }
+    case 'hanging': { // big inflatable moon hung in the air: cratered grey sphere with a soft inner glow
+      const r = w / 2, wh = (state.venue?.wallHeight || 320) * M;
+      const cy = Math.max(r + 0.3, wh - r - 0.3); // as high as the room allows, 30 cm under the ceiling
+      const c2 = document.createElement('canvas'); c2.width = 1024; c2.height = 512;
+      const x = c2.getContext('2d'), rnd = (() => { let s = 7; return () => ((s = (s * 16807) % 2147483647) / 2147483647); })();
+      x.fillStyle = '#c9c7c2'; x.fillRect(0, 0, 1024, 512);
+      for (let i = 0; i < 14; i++) { x.fillStyle = `rgba(90,90,95,${0.25 + rnd() * 0.25})`; x.beginPath(); x.ellipse(rnd() * 1024, 80 + rnd() * 350, 40 + rnd() * 110, 30 + rnd() * 70, rnd() * 3, 0, Math.PI * 2); x.fill(); } // dark seas
+      for (let i = 0; i < 420; i++) { const cx = rnd() * 1024, cyy = rnd() * 512, cr = 2 + rnd() ** 3 * 26; x.fillStyle = 'rgba(70,70,75,.35)'; x.beginPath(); x.arc(cx, cyy, cr, 0, Math.PI * 2); x.fill(); x.strokeStyle = 'rgba(245,245,240,.45)'; x.lineWidth = Math.max(1, cr / 6); x.beginPath(); x.arc(cx - cr * 0.15, cyy - cr * 0.15, cr, Math.PI * 0.9, Math.PI * 1.9); x.stroke(); } // craters
+      const tex = new THREE.CanvasTexture(c2); tex.colorSpace = THREE.SRGBColorSpace;
+      const moon = mesh(new THREE.SphereGeometry(r, 64, 48), new THREE.MeshStandardMaterial({ map: tex, emissive: '#fffaf0', emissiveMap: tex, emissiveIntensity: 0.55, roughness: 0.95 }), 0, cy, 0);
+      moon.castShadow = false; g.add(moon);
+      const wire = mesh(new THREE.CylinderGeometry(0.004, 0.004, Math.max(0.01, wh - cy - r)), mat('#888'), 0, (wh + cy + r) / 2, 0); g.add(wire);
+      break;
+    }
     case 'lamp': { // tall table lamp: round black foot, turned black metal stem, cream square shade with black edges
       const metal = mat('#1b1916', { metalness: 0.6, roughness: 0.4 }), shadeH = h * 0.3, sw = w;
       g.add(mesh(new THREE.CylinderGeometry(0.1, 0.12, 0.04, 32), metal, 0, 0.02, 0));
