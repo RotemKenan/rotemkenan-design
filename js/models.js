@@ -173,6 +173,29 @@ export function buildItem(it, { chairs = true } = {}) {
       g.add(mesh(new THREE.BoxGeometry(w - 0.1, 0.04, 0.03), m, 0, h - top - 0.02, d / 2 - 0.06)); // apron
       break;
     }
+    case 'djbooth': { // DJ booth wrapped in long faux fur, decks and mixer on top
+      const cv = document.createElement('canvas'); cv.width = 256; cv.height = 256; const x = cv.getContext('2d');
+      const base = new THREE.Color(c || '#7a0f16');
+      x.fillStyle = `#${base.getHexString()}`; x.fillRect(0, 0, 256, 256);
+      let sd = 5; const rnd = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+      for (let i = 0; i < 900; i++) { // long strands hanging down, lighter and darker
+        const sx = rnd() * 256, sy = rnd() * 256, len = 30 + rnd() * 70, k = 0.55 + rnd() * 0.9;
+        x.strokeStyle = `#${base.clone().multiplyScalar(k).getHexString()}`; x.lineWidth = 1 + rnd() * 2.5;
+        x.beginPath(); x.moveTo(sx, sy); x.quadraticCurveTo(sx + (rnd() - 0.5) * 10, sy + len / 2, sx + (rnd() - 0.5) * 14, sy + len); x.stroke();
+      }
+      const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(Math.max(1, w / 0.6), Math.max(1, h / 0.6));
+      const fur = new THREE.MeshStandardMaterial({ map: tex, roughness: 1, bumpMap: tex, bumpScale: 0.02 });
+      // shaggy sides: a box whose side walls bulge a little, top slightly rounded
+      const geo = new THREE.BoxGeometry(w, h - 0.02, d, Math.round(w * 20), 6, Math.round(d * 20)), pos = geo.attributes.position;
+      for (let i = 0; i < pos.count; i++) { const py = pos.getY(i); if (py < h / 2 - 0.08) { const f = 1 + 0.03 * Math.sin(pos.getX(i) * 47 + pos.getZ(i) * 31) * (0.5 - py / h); pos.setX(i, pos.getX(i) * f); pos.setZ(i, pos.getZ(i) * f); } }
+      geo.computeVertexNormals();
+      g.add(mesh(geo, fur, 0, (h - 0.02) / 2, 0));
+      const black = mat('#141210', { metalness: 0.4, roughness: 0.4 }), silver = mat('#8d8a85', { metalness: 0.8, roughness: 0.3 });
+      g.add(mesh(new THREE.BoxGeometry(Math.min(1.5, w * 0.5), 0.06, Math.min(0.42, d * 0.5)), black, 0, h + 0.01, 0.05)); // mixer + decks base
+      for (const sx of [-1, 1]) { const deck = mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.02, 32), silver, sx * Math.min(0.5, w * 0.17), h + 0.05, 0.05); g.add(deck); }
+      g.add(mesh(new THREE.BoxGeometry(0.3, 0.04, 0.3), black, 0, h + 0.06, 0.05));
+      break;
+    }
     case 'animal': { // life-size standing cheetah: spotted body, head up, long tail (faces -y like every piece)
       const cv = document.createElement('canvas'); cv.width = 256; cv.height = 256; const x = cv.getContext('2d');
       x.fillStyle = c || '#e2b56e'; x.fillRect(0, 0, 256, 256);
